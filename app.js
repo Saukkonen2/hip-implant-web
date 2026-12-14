@@ -761,20 +761,20 @@
   }
   function panel4() {
     const kg = state.kg, rows = ACTS.map((a, i) => { const L = load(kg, i); return { mag: L.mag, peak: implantPeak(L.w), top: stemShare(L.w)[0] }; });
-    const now = stemShare(load(kg, state.act).w), walk = rows[2], trip = rows[5];
+    const now = stemShare(load(kg, state.act).w);
     return [
       h('span', null, t('i4.lead')),
-      html('div', { class: 'formula' }, '<div><i>F</i><sub>z</sub> = ∫ <i>σ</i><sub>zz</sub> d<i>A</i></div><div>' + t('share4.stem') + ' % = 100 · <i>F</i><sub>z,' + t('share4.stem') + '</sub> / (<i>F</i><sub>z,' + t('share4.stem') + '</sub> + <i>F</i><sub>z,' + t('share4.bone') + '</sub>)</div>'),
+      html('div', { class: 'formula' }, '<i>F</i><sub>z</sub> = ∫ <i>σ</i><sub>zz</sub> d<i>A</i>'),
       h('div', { class: 'grid3' }, h('b', null, t('i4.level')), h('b', { class: 'r' }, t('share4.stem')), h('b', { class: 'r' }, t('share4.bone')),
         ['top', 'mid', 'tip'].map((k, i) => [h('span', null, t('share4.' + k)), h('span', { class: 'r' }, now[i] + '%'), h('span', { class: 'r' }, (100 - now[i]) + '%')])),
-      h('span', null, t('i4.shield')),
+      h('span', { class: 'note strong' }, t('i4.key')),
       h('h3', null, t('i4.acts', { kg })),
       h('div', { class: 'grid4' }, h('b', null, t('loads.activity')), h('b', { class: 'r' }, t('i4.force')), h('b', { class: 'r' }, t('i4.peak')), h('b', { class: 'r' }, t('i4.top')),
         rows.map((r, i) => [h('span', null, t('act.' + i)), h('span', { class: 'r' }, group(Math.round(r.mag))), h('span', { class: 'r' }, fmt(+r.peak.toFixed(2))), h('span', { class: 'r' }, r.top + '%')])),
-      h('span', null, t('i4.read', { r: (trip.peak / walk.peak).toFixed(2), f: (trip.mag / walk.mag).toFixed(2) })),
-      h('span', { class: 'note' }, t('i4.limits'))
+      h('span', { class: 'note strong' }, t('i4.read', { f: (rows[5].peak / rows[2].peak).toFixed(2) }))
     ];
   }
+
 
   // ---------------------------------------------------------------- QR code
   function qrLibrary() {
