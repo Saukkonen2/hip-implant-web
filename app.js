@@ -20,7 +20,6 @@
   const ACTS = [[160, 20, 11], [190, 24, 8], [240, 17, 11], [250, 20, 18], [260, 16, 11], [870, 17, 11]];
   const G = 9.81;
   const DEFORM = 10;                       // deformada ampliada, a mesma para todos os casos
-  const SCALE = { vm: 270, u: 4.5 };        // legenda fixa: 9 faixas de 30 MPa ou 0.5 mm
   const EXPLODE = [[1, [-0.6, 0, 0.8], 110], [4, [-0.6, 0, 0.8], 55], [2, [0, 0, -1], 140]];
   const STEPS = 5;
   const stroke = (d, size) => '<svg width="' + (size || 16) + '" height="' + (size || 16) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
@@ -384,6 +383,28 @@
     return levels;
   }
 
+  // Parte da força vertical que passa pela haste em cada corte, em %, para os pesos w dos casos.
+  function stemShare(w) {
+    return shares().map((L) => {
+      const fi = w.reduce((a, x, c) => a + x * L.F[IMPLANT][c], 0), ff = w.reduce((a, x, c) => a + x * L.F[FEMUR][c], 0);
+      return Math.round(100 * fi / (fi + ff));
+    });
+  }
+  // Máximo do von Mises no implante para os pesos w, nos nós de canto como na legenda, sem mexer no estado desenhado.
+  function implantPeak(w) {
+    const M = model;
+    if (!M.impNodes) { const list = []; for (let i = 0; i < M.nodes; i++) if (M.nb[i] === IMPLANT) list.push(i); M.impNodes = Uint32Array.from(list); }
+    let top = 0;
+    const L = M.impNodes, S = [0, 0, 0, 0, 0, 0];
+    for (let q = 0; q < L.length; q++) {
+      const i = L[q];
+      for (let k = 0; k < 6; k++) { let v = 0; for (let c = 0; c < w.length; c++) v += w[c] * M.cs[c][6 * i + k]; S[k] = v; }
+      const v = Math.sqrt(0.5 * ((S[0] - S[1]) ** 2 + (S[1] - S[2]) ** 2 + (S[2] - S[0]) ** 2) + 3 * (S[3] ** 2 + S[4] ** 2 + S[5] ** 2));
+      if (v > top) top = v;
+    }
+    return top;
+  }
+
   // ---------------------------------------------------------------- corte das zonas
   function cut(ax, c) {
     const M = model, P = M.pos, T = M.tet, B = M.tbody, n = M.nodes, dn = new Float32Array(n);
@@ -482,6 +503,7 @@
   const opt = (on, label, pick, attrs) => h('button', Object.assign({ type: 'button', class: 'opt', 'aria-pressed': String(on), onclick: pick }, attrs || {}), label);
 
   function goTo(step) {
+    state.panel = null;
     if (!model || flight) { state.step = step; render(); return; }
     const from = state.step;
     state.playing = false;
@@ -501,7 +523,7 @@
     const column = document.getElementById('column'), s = state, kids = [];
     kids.push(h('div', { class: 'title-row' },
       h('h1', null, (s.step + 1) + '. ' + t('step.' + (s.step + 1))),
-      s.step === STEPS - 1 ? null : h('button', { type: 'button', class: 'info', 'aria-label': t('info.open'), title: t('info.open'), onclick: () => set({ panel: s.step === 2 ? 'loads' : 'done' }) }, svg(ICON.info))));
+      s.step === STEPS - 1 ? null : h('button', { type: 'button', class: 'info', 'aria-label': t('info.open'), title: t('info.open'), onclick: () => set({ panel: s.panel ? null : 'step' }) }, svg(ICON.info))));
     kids.push(h('nav', { class: 'steps', 'aria-label': t('bar.menu') }, Array.from({ length: STEPS }, (_, i) => h('button', {
       type: 'button', class: 'dot' + (i === s.step ? ' on' : i < s.step ? ' done' : ''), 'aria-current': i === s.step ? 'step' : null,
       title: t('step.go_tip', { n: i + 1, name: t('step.' + (i + 1)) }), onclick: () => goTo(i)
@@ -633,12 +655,11 @@
     const results = s.step === 2;
     refs.legend.hidden = !model || !results;
     if (results) {
-      refs.legendMax = h('b', { class: 'max' });
       refs.legendTitle = h('div', { class: 'legend-title' });
+      refs.legendValues = Array.from({ length: 10 }, () => h('span', null));
       refs.legend.replaceChildren(refs.legendTitle, h('div', { class: 'unit' }, t('legend.unit', { unit: s.qty === 'vm' ? 'MPa' : 'mm' })),
         h('div', { class: 'legend-scale' }, h('div', { class: 'legend-chips', 'aria-hidden': 'true' }, BANDS.slice().reverse().map((c) => h('span', { style: { background: c } }))),
-          h('div', { class: 'legend-values' }, Array.from({ length: 10 }, (_, i) => h('span', null, fmt(+((s.qty === 'vm' ? SCALE.vm : SCALE.u) * (9 - i) / 9).toFixed(2)))))),
-        h('div', { class: 'legend-max' }, 'Max ', refs.legendMax),
+          h('div', { class: 'legend-values' }, refs.legendValues)),
         h('div', { class: 'deform-tag', title: t('legend.deform_tip', { k: DEFORM }) }, t('legend.deform_k', { k: DEFORM })));
     }
     refs.bodies.hidden = !model || s.step !== 1;
@@ -666,19 +687,21 @@
     if (refs.kgOut && refs.kgOut.isConnected) refs.kgOut.textContent = s.kg + ' kg';
     if (model) {
       const C = current();
-      if (s.step === 2 && refs.legendMax) {
-        const st = C.stats[s.scope ? 1 : 0], vm = s.qty === 'vm';
+      if (s.step === 2 && refs.legendValues) {
+        // escala do próprio caso, como no Mechanical: 9 faixas iguais do Min ao Max
+        const st = C.stats[s.scope ? 1 : 0], vm = s.qty === 'vm', top = vm ? st.vmmax : st.umax, low = vm ? st.vmmin : st.umin;
         refs.legendTitle.textContent = t(vm ? 'legend.vm' : 'legend.u') + (s.scope ? ' · ' + t('body.' + IMPLANT) : '');
-        refs.legendMax.textContent = fmt(vm ? st.vmmax : st.umax);
+        refs.legendValues.forEach((span, i) => {
+          const k = 9 - i, tag = k === 9 ? 'Max' : k === 0 ? 'Min' : '';
+          span.replaceChildren(tag ? h('b', { class: k === 9 ? 'max' : 'min' }, tag) : '', fmt(low + (top - low) * k / 9));
+        });
       }
       if (s.step === 3 && refs.shareRows) {
-        const w = load(s.kg, s.act).w;
-        shares().forEach((L, i) => {
-          const fi = w.reduce((a, x, c) => a + x * L.F[IMPLANT][c], 0), ff = w.reduce((a, x, c) => a + x * L.F[FEMUR][c], 0), tot = fi + ff;
-          const p = Math.round(100 * fi / tot), r = refs.shareRows[i];
+        stemShare(load(s.kg, s.act).w).forEach((p, i) => {
+          const r = refs.shareRows[i];
           r.stem.textContent = p + '%'; r.bone.textContent = (100 - p) + '%';
           r.bar.style.width = Math.max(0, Math.min(100, p)) + '%';
-          L.pct = p;
+          shares()[i].pct = p;
         });
       }
     }
@@ -688,62 +711,68 @@
   // ---------------------------------------------------------------- explicação
   function renderPanel() {
     const panel = document.getElementById('panel'), s = state;
-    panel.hidden = !s.panel;
-    if (!s.panel) { panel.replaceChildren(); return; }
-    panel.setAttribute('aria-label', t('info.open'));
-    const tab = (key) => opt(s.panel === key, t('info.tab_' + key), () => set({ panel: key }));
+    panel.hidden = !s.panel || s.step === STEPS - 1;
+    if (panel.hidden) { panel.replaceChildren(); return; }
+    const n = s.step + 1;
+    panel.setAttribute('aria-label', t('i' + n + '.title'));
     const body = h('div', { class: 'panel-body' });
     if (!model) body.append(h('span', { class: 'muted' }, t('message.loading')));
-    else if (s.panel === 'done') body.append(...panelDone());
-    else if (s.panel === 'loads') body.append(...panelLoads());
-    else if (s.panel === 'model') body.append(...panelModel());
-    else body.append(...panelSum());
-    panel.replaceChildren(h('div', { class: 'panel-head' }, h('div', { class: 'seg' }, tab('done'), tab('loads'), tab('model'), tab('sum')),
+    else body.append(...[panel1, panel2, panel3, panel4][s.step]());
+    panel.replaceChildren(h('div', { class: 'panel-head' }, h('h2', null, t('i' + n + '.title')),
       h('button', { type: 'button', class: 'close', 'aria-label': t('info.close'), onclick: () => set({ panel: null }) }, svg(ICON.close))), body);
   }
-  function panelDone() {
+  const points = (keys) => h('ul', { class: 'points' }, keys.map((k) => h('li', null, t(k))));
+  function panel1() {
+    return [points(['i1.a', 'i1.b', 'i1.c', 'i1.d'])];
+  }
+  function panel2() {
+    const M = model, kind = (b) => t(b >= IMPLANT ? 'i2.titanium' : 'i2.bone');
+    const mid = M.ea.length, total = Object.values(M.count).reduce((a, x) => a + x, 0);
     return [
-      h('div', { class: 'kv' }, ['model', 'mesh', 'supports', 'solution', 'cases', 'screen', 'check'].map((k) => [
-        h('span', { class: 'muted' }, t('done.' + k)), h('span', null, t('done.' + k + '_value', { tets: group(model.tets) }))])),
-      h('span', { class: 'note' }, t('done.note'))
+      h('div', { class: 'grid4' }, h('b', null, t('model.body')), h('b', null, t('i2.material')), h('b', { class: 'r' }, t('model.E')), h('b', { class: 'r' }, t('model.nu')),
+        [1, 2, 3, 4].map((b) => [h('span', null, t('body.' + b)), h('span', null, kind(b)), h('span', { class: 'r' }, group(M.material[b].E)), h('span', { class: 'r' }, M.material[b].nu.toFixed(2))])),
+      html('div', { class: 'formula' }, '<i>E</i><sub>' + t('body.3') + '</sub> / <i>E</i><sub>' + t('body.2') + '</sub> = ' + group(M.material[3].E) + ' / ' + group(M.material[2].E) + ' = ' + (M.material[3].E / M.material[2].E).toFixed(2)),
+      h('span', null, t('i2.ratio', { r: (M.material[3].E / M.material[2].E).toFixed(1) })),
+      h('h3', null, t('zone.mesh')),
+      h('span', null, t('i2.mesh')),
+      h('div', { class: 'grid2' }, h('b', null, t('model.body')), h('b', { class: 'r' }, t('model.elements')),
+        [1, 2, 3, 4].map((b) => [h('span', null, t('body.' + b)), h('span', { class: 'r' }, group(M.count[b]))]),
+        h('b', null, t('i2.total')), h('b', { class: 'r' }, group(total)),
+        h('b', null, t('i2.nodes')), h('b', { class: 'r' }, group(M.nodes + mid))),
+      h('span', { class: 'note' }, t('i2.contact'))
     ];
   }
-  function panelLoads() {
+  function panel3() {
     const L = load(state.kg, state.act), deg = (x) => x + '°';
     return [
-      h('span', null, t('loads.lead')),
-      html('div', { class: 'formula' }, '<div>|<b>F</b>| = <i>m</i> · <i>g</i> · <i>p</i> / 100,&nbsp; <i>g</i> = ' + G + ' m/s²</div><div><b>F</b> = |<b>F</b>| · (−tan <i>α</i><sub>f</sub>, −tan <i>α</i><sub>s</sub>, 1) / ‖·‖</div>'),
-      h('span', null, t('loads.size')), h('span', null, t('loads.dir')),
+      h('span', null, t('i3.ref')),
+      h('ul', { class: 'points refs' },
+        h('li', null, 'Bergmann G. et al. (2001). Hip contact forces and gait patterns from routine activities. J Biomech 34: 859–871.'),
+        h('li', null, 'Bergmann G. et al. (2016). Standardized loads acting in hip implants. PLoS ONE 11: e0155612.')),
       h('div', { class: 'grid4' }, h('b', null, t('loads.activity')), h('b', { class: 'r' }, t('loads.pct')), h('b', { class: 'r' }, t('loads.front')), h('b', { class: 'r' }, t('loads.sagittal')),
         ACTS.map((a, i) => [h('span', null, t('act.' + i)), h('span', { class: 'r' }, a[0]), h('span', { class: 'r' }, deg(a[1])), h('span', { class: 'r' }, deg(a[2]))])),
-      h('span', null, t('loads.solve')),
-      html('div', { class: 'formula' }, '<b>K</b><sup>T</sup> <b>u</b> + <b>R</b><sub>g</sub> = <b>F</b>'),
+      html('div', { class: 'formula' }, '<div>|<b>F</b>| = <i>m</i> · <i>g</i> · <i>p</i> / 100,&nbsp; <i>g</i> = ' + G + ' m/s²</div><div><b>F</b> = |<b>F</b>| · (−tan <i>α</i><sub>f</sub>, −tan <i>α</i><sub>s</sub>, 1) / ‖·‖</div>'),
+      h('span', null, t('i3.fea')),
+      html('div', { class: 'formula' }, '<div><b>K</b><sup>T</sup> <b>u</b> + <b>R</b><sub>g</sub> = <b>F</b></div><div><b>σ</b> = <i>u</i><sub>x</sub> <b>σ</b><sub>x</sub> + <i>u</i><sub>y</sub> <b>σ</b><sub>y</sub> + <i>u</i><sub>z</sub> <b>σ</b><sub>z</sub> + <b>σ</b><sub>g</sub></div>'),
       h('span', { class: 'note' }, t('loads.now', { kg: state.kg, act: t('act.' + state.act), f: fmt(L.mag), ux: fmt(L.u[0]), uy: fmt(L.u[1]), uz: fmt(L.u[2]) })),
-      h('span', null, t('loads.share')),
-      h('span', { class: 'note' }, t('loads.limit'))
+      h('span', null, t('i3.sum')),
+      h('span', { class: 'note strong' }, t('i3.time'))
     ];
   }
-  function panelModel() {
-    const rows = [1, 2, 3, 4].map((b) => {
-      const mat = model.material[b] || {};
-      return [h('span', null, t('body.' + b)), h('span', { class: 'r' }, group(model.count[b])), h('span', { class: 'r' }, group(mat.E)), h('span', { class: 'r' }, (mat.nu || 0).toFixed(2))];
-    });
+  function panel4() {
+    const kg = state.kg, rows = ACTS.map((a, i) => { const L = load(kg, i); return { mag: L.mag, peak: implantPeak(L.w), top: stemShare(L.w)[0] }; });
+    const now = stemShare(load(kg, state.act).w), walk = rows[2], trip = rows[5];
     return [
-      h('div', { class: 'grid4' }, h('b', null, t('model.body')), h('b', { class: 'r' }, t('model.elements')), h('b', { class: 'r' }, t('model.E')), h('b', { class: 'r' }, t('model.nu')), rows),
-      h('span', { class: 'note' }, t('model.nodes', { nodes: group(model.nodes) })),
-      h('span', null, t('model.zones'))
-    ];
-  }
-  function panelSum() {
-    const R = model.K, rows = R.map((r, j) => [h('span', null, t('sum.case') + ' ' + ['UX', 'UY', 'UZ'][j] + ' = 1 mm'), r.map((v) => h('span', { class: 'r' }, v.toFixed(1)))]);
-    return [
-      h('span', null, t('sum.lead')),
-      html('div', { class: 'formula' }, '<div><b>u</b> = Σ<sub><i>k</i></sub> <i>α<sub>k</sub></i> <b>u</b><sub><i>k</i></sub></div><div><b>σ</b> = Σ<sub><i>k</i></sub> <i>α<sub>k</sub></i> <b>σ</b><sub><i>k</i></sub></div>' +
-        '<div><i>σ</i><sub>vM</sub> = √(½[(<i>σ</i><sub>x</sub>−<i>σ</i><sub>y</sub>)² + (<i>σ</i><sub>y</sub>−<i>σ</i><sub>z</sub>)² + (<i>σ</i><sub>z</sub>−<i>σ</i><sub>x</sub>)²] + 3(<i>τ</i><sub>xy</sub>² + <i>τ</i><sub>yz</sub>² + <i>τ</i><sub>xz</sub>²))</div>'),
-      html('span', { class: 'note' }, t('sum.weights')),
-      h('h3', null, t('sum.table')),
-      h('div', { class: 'grid4' }, h('span', null, ''), ['Fx', 'Fy', 'Fz'].map((n) => h('b', { class: 'r' }, n)), rows,
-        h('span', null, t('sum.gravity')), model.rg.map((v) => h('span', { class: 'r' }, v.toFixed(3))))
+      h('span', null, t('i4.lead')),
+      html('div', { class: 'formula' }, '<div><i>F</i><sub>z</sub> = ∫ <i>σ</i><sub>zz</sub> d<i>A</i></div><div>' + t('share4.stem') + ' % = 100 · <i>F</i><sub>z,' + t('share4.stem') + '</sub> / (<i>F</i><sub>z,' + t('share4.stem') + '</sub> + <i>F</i><sub>z,' + t('share4.bone') + '</sub>)</div>'),
+      h('div', { class: 'grid3' }, h('b', null, t('i4.level')), h('b', { class: 'r' }, t('share4.stem')), h('b', { class: 'r' }, t('share4.bone')),
+        ['top', 'mid', 'tip'].map((k, i) => [h('span', null, t('share4.' + k)), h('span', { class: 'r' }, now[i] + '%'), h('span', { class: 'r' }, (100 - now[i]) + '%')])),
+      h('span', null, t('i4.shield')),
+      h('h3', null, t('i4.acts', { kg })),
+      h('div', { class: 'grid4' }, h('b', null, t('loads.activity')), h('b', { class: 'r' }, t('i4.force')), h('b', { class: 'r' }, t('i4.peak')), h('b', { class: 'r' }, t('i4.top')),
+        rows.map((r, i) => [h('span', null, t('act.' + i)), h('span', { class: 'r' }, group(Math.round(r.mag))), h('span', { class: 'r' }, fmt(+r.peak.toFixed(2))), h('span', { class: 'r' }, r.top + '%')])),
+      h('span', null, t('i4.read', { r: (trip.peak / walk.peak).toFixed(2), f: (trip.mag / walk.mag).toFixed(2) })),
+      h('span', { class: 'note' }, t('i4.limits'))
     ];
   }
 
@@ -916,8 +945,9 @@
     gl.uniform1f(u.factor, factor);
     gl.uniform1f(u.amp, f);
     gl.uniform1f(u.which, vm ? 1 : 0);
-    gl.uniform1f(u.vlo, 0);
-    gl.uniform1f(u.vhi, vm ? SCALE.vm : SCALE.u);
+    const st = C.stats[s.scope ? 1 : 0];
+    gl.uniform1f(u.vlo, vm ? st.vmmin : st.umin);
+    gl.uniform1f(u.vhi, vm ? st.vmmax : st.umax);
     const ink = [0.07, 0.08, 0.09], big = 1e9;
     const pass = (buf, elems, count, prim, o) => {
       if (!count) return;

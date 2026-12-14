@@ -179,7 +179,10 @@ button { cursor: pointer; }
 .status { position: absolute; left: 16px; top: 16px; color: var(--muted); }
 .recenter { position: absolute; right: 10px; top: 10px; width: 44px; height: 44px; background: var(--raised); }
 
-.legend { position: absolute; left: 12px; top: 10px; display: flex; flex-direction: column; gap: 3px; font-size: 13px; pointer-events: none; }
+.legend {
+  position: absolute; left: 8px; top: 8px; display: flex; flex-direction: column; gap: 3px; font-size: 13px; pointer-events: none;
+  padding: 6px 8px; border-radius: 8px; background: var(--column); opacity: 0.92;
+}
 .legend-title { font-weight: 700; }
 .legend .unit { color: var(--muted); font-size: 12px; }
 .legend-scale { display: flex; gap: 6px; margin-top: 4px; }
@@ -187,10 +190,11 @@ button { cursor: pointer; }
 .legend-chips span { display: block; width: 18px; height: 20px; }
 .legend-values { display: flex; flex-direction: column; justify-content: space-between; height: 180px; margin: -8px 0; }
 .legend-values span { line-height: 16px; white-space: nowrap; }
-.legend-max { margin-top: 6px; font-size: 13px; }
-.legend-max .max { color: #E0301E; }
+.legend-values b { margin-right: 4px; }
+.legend-values .max { color: #E0301E; }
+.legend-values .min { color: #3B6BFF; }
 .deform-tag {
-  align-self: flex-start; margin-top: 4px; padding: 3px 8px; border-radius: 6px; background: var(--raised); border: 1px solid var(--border);
+  align-self: flex-start; margin-top: 12px; padding: 3px 8px; border-radius: 6px; background: var(--raised); border: 1px solid var(--border);
   font-weight: 700; font-size: 12.5px; pointer-events: auto;
 }
 .bodies { position: absolute; right: 12px; top: 62px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; pointer-events: none; }
@@ -239,7 +243,13 @@ button { cursor: pointer; }
   border-left: 1px solid var(--border); box-shadow: var(--shadow);
 }
 .panel-head { display: flex; align-items: center; gap: 6px; }
-.panel-head .seg { flex: 1; }
+.panel-head h2 { flex: 1; margin: 0; font-size: 17px; }
+.points { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; line-height: 1.4; }
+.points.refs { font-size: 12px; color: var(--muted); gap: 4px; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; font-size: 12.5px; }
+.grid3 { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 16px; font-size: 12.5px; }
+.grid2 .r, .grid3 .r { text-align: right; }
+.note.strong { color: var(--text); font-weight: 600; }
 .close { flex: 0 0 auto; width: 44px; height: 44px; display: grid; place-items: center; border: none; background: transparent; }
 .panel-body { flex: 1; min-height: 0; overflow: auto; padding-bottom: 14px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
 .panel-body h3 { margin: 4px 0 0; font-size: 14px; font-weight: 700; }
@@ -293,7 +303,6 @@ body.wide .view { min-height: 0; border-radius: 0; }
 body.wide .opt { min-height: 44px; }
 body.wide .legend-chips span { width: 14px; height: 15px; }
 body.wide .legend-values { height: 135px; }
-body.wide .legend-max, body.tall .legend-max { margin-top: 10px; }
 body.wide .legend .unit, body.wide .bodies { display: none; }
 body.wide .panel { top: 0; width: 470px; }
 
