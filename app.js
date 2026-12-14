@@ -523,7 +523,8 @@
     const column = document.getElementById('column'), s = state, kids = [];
     kids.push(h('div', { class: 'title-row' },
       h('h1', null, (s.step + 1) + '. ' + t('step.' + (s.step + 1))),
-      s.step === STEPS - 1 ? null : h('button', { type: 'button', class: 'info', 'aria-label': t('info.open'), title: t('info.open'), onclick: () => set({ panel: s.panel ? null : 'step' }) }, svg(ICON.info))));
+      // versão definitiva sem o "i": os painéis por etapa continuam no código, desligados
+      null));
     kids.push(h('nav', { class: 'steps', 'aria-label': t('bar.menu') }, Array.from({ length: STEPS }, (_, i) => h('button', {
       type: 'button', class: 'dot' + (i === s.step ? ' on' : i < s.step ? ' done' : ''), 'aria-current': i === s.step ? 'step' : null,
       title: t('step.go_tip', { n: i + 1, name: t('step.' + (i + 1)) }), onclick: () => goTo(i)
