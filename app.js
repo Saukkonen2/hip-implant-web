@@ -53,7 +53,7 @@
 
   // ---------------------------------------------------------------- estado
   const LAB = () => ({ kg: 80, act: 2, qty: 'vm', scope: 0, a: 0, b: 0, playing: false });
-  const state = Object.assign({ step: 0, panel: null, langOpen: false, share: false, failed: '', mesh: 0, explode: 0, vote: '', name: '' }, LAB());
+  const state = Object.assign({ step: 0, panel: null, langOpen: false, share: false, failed: '', mesh: 0, explode: 0, vote: '', name: '', sent: false }, LAB());
   const stored = (key) => { try { return localStorage.getItem('fis.' + key); } catch (e) { return null; } };
   const store = (key, value) => { try { localStorage.setItem('fis.' + key, value); } catch (e) { /* sem armazenamento */ } };
   state.theme = stored('theme') === 'dark' ? 'dark' : 'light';
@@ -501,7 +501,7 @@
     const column = document.getElementById('column'), s = state, kids = [];
     kids.push(h('div', { class: 'title-row' },
       h('h1', null, (s.step + 1) + '. ' + t('step.' + (s.step + 1))),
-      h('button', { type: 'button', class: 'info', 'aria-label': t('info.open'), title: t('info.open'), onclick: () => set({ panel: s.step === 2 ? 'loads' : 'done' }) }, svg(ICON.info))));
+      s.step === STEPS - 1 ? null : h('button', { type: 'button', class: 'info', 'aria-label': t('info.open'), title: t('info.open'), onclick: () => set({ panel: s.step === 2 ? 'loads' : 'done' }) }, svg(ICON.info))));
     kids.push(h('nav', { class: 'steps', 'aria-label': t('bar.menu') }, Array.from({ length: STEPS }, (_, i) => h('button', {
       type: 'button', class: 'dot' + (i === s.step ? ' on' : i < s.step ? ' done' : ''), 'aria-current': i === s.step ? 'step' : null,
       title: t('step.go_tip', { n: i + 1, name: t('step.' + (i + 1)) }), onclick: () => goTo(i)
@@ -515,7 +515,7 @@
     const last = s.step === STEPS - 1;
     kids.push(h('div', { class: 'foot' },
       h('button', { type: 'button', class: 'back', 'aria-label': t('nav.back'), title: t('nav.back'), disabled: s.step === 0, onclick: () => goTo(s.step - 1) }, svg(ICON.back)),
-      last ? h('button', { type: 'button', class: 'primary', disabled: !s.vote, title: s.vote ? null : t('nav.restart_tip'), onclick: restart }, svg(ICON.restart), ' ', t('nav.restart'))
+      last ? h('button', { type: 'button', class: 'primary', disabled: !s.sent, title: s.sent ? null : t('nav.restart_tip'), onclick: restart }, svg(ICON.restart), ' ', t('nav.restart'))
         : h('button', { type: 'button', class: 'primary', disabled: !!s.leaving, onclick: () => goTo(s.step + 1) }, t('nav.next'), ' ', svg(ICON.next))));
     column.replaceChildren(...kids);
   }
@@ -570,13 +570,16 @@
   }
   function controls5() {
     return [
-      h('input', { type: 'text', class: 'name', placeholder: t('survey.name'), 'aria-label': t('survey.name'), value: state.name, autocomplete: 'off', oninput: (e) => { state.name = e.target.value; } }),
+      h('div', { class: 'send-row' },
+        h('input', { type: 'text', class: 'name', placeholder: t('survey.name'), 'aria-label': t('survey.name'), value: state.name, autocomplete: 'off', oninput: (e) => { state.name = e.target.value; } }),
+        // demonstração: enviar só limpa o que foi preenchido; nada sai do navegador
+        h('button', { type: 'button', class: 'outline send', disabled: !state.vote, onclick: () => set({ vote: '', name: '', sent: true }) }, t('survey.send'))),
       h('span', { class: 'muted small' }, t('survey.demo'))
     ];
   }
   function restart() {
-    if (!state.vote) return;
-    Object.assign(state, LAB(), { vote: '', name: '', mesh: 0, explode: 0, step: 0, panel: null });
+    if (!state.sent) return;
+    Object.assign(state, LAB(), { vote: '', name: '', sent: false, mesh: 0, explode: 0, step: 0, panel: null });
     view = viewFor(0); anim.skin = 1;
     render();
   }
@@ -652,7 +655,7 @@
         t(happy ? 'survey.yes' : 'survey.no'));
       refs.survey.replaceChildren(h('div', { class: 'survey-card' }, h('h2', null, t('survey.q')),
         h('div', { class: 'faces' }, face('yes', true), face('no', false)),
-        h('span', { class: 'thanks', role: 'status' }, s.vote ? t('survey.thanks') : '')));
+        h('span', { class: 'thanks', role: 'status' }, s.sent ? t('survey.thanks') : '')));
     }
     refs.recenter.hidden = !model || s.step === 4;
   }

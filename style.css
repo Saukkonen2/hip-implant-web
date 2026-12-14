@@ -153,7 +153,13 @@ button { cursor: pointer; }
 .share-track i { display: block; height: 100%; background: #5C6773; }
 .share-nums { display: flex; justify-content: space-between; font-size: 12.5px; margin-top: 2px; }
 
-.name { min-height: 44px; border: 1.5px solid var(--border); border-radius: 10px; padding: 0 12px; font-size: 15px; background: var(--column); box-sizing: border-box; width: 100%; }
+.send-row { display: flex; gap: 8px; }
+.outline {
+  flex: 0 0 auto; min-height: 44px; padding: 0 18px; display: flex; align-items: center; justify-content: center; border: 1.5px solid var(--accent);
+  border-radius: 10px; background: transparent; color: var(--accent); font-weight: 700; font-size: 15px;
+}
+.outline:disabled { opacity: 0.4; cursor: default; }
+.name { flex: 1 1 auto; min-width: 0; min-height: 44px; border: 1.5px solid var(--border); border-radius: 10px; padding: 0 12px; font-size: 15px; background: var(--column); box-sizing: border-box; width: 100%; }
 
 .foot { margin-top: auto; display: flex; gap: 8px; padding-top: 4px; }
 .back {
